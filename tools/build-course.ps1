@@ -4,9 +4,10 @@
   [string]$Id, [string]$Name, [string]$Address, [string]$SourceUrl, [string]$DiagramSource,
   [int]$TileX, [int]$TileY, [int]$Cols, [int]$Rows,   # z17 overview tiles
   [int]$OffsetX = 0, [int]$OffsetY = 0,                # holes.json aerial coords minus this = overview coords
-  [string]$Pars, [string]$Yards, [string]$Hdcp,        # comma separated, 18 values
+  [string]$Pars, [string]$Yards, [string]$Hdcp,        # comma separated, one per hole
   [string]$YardageLabel = 'WHITE',                     # tee name shown with the yardage
   [string]$Ext = 'jpg',                                # extension of official/NN.<ext>
+  [string]$Segments = '',                              # 27-hole course: names of its nines, comma separated
   [string]$Out                                         # assets-<key>.json
 )
 # Builds one built-in course as a standalone asset bundle: overview photo, z18 detail tiles,
@@ -47,6 +48,7 @@ $bounds = @(@((& $tile2lat ($TileY + $Rows) 17), (& $tile2lng $TileX 17)), @((& 
 Add-Json "./$Key/aerial.json" ([ordered]@{ image = "./$Key/aerial.jpg"; bounds = $bounds; zoom = 17; tileX = $TileX; tileY = $TileY; size = @(($Cols * 256), ($Rows * 256)); source = 'https://maps.gsi.go.jp/development/ichiran.html'; attribution = '国土地理院（地理院タイル）'; retrievedAt = (Get-Date -Format 'yyyy-MM-dd') })
 
 # Diagrams, course data and hole geometry
+$sides = $(if ($Segments) { $Segments -split ',' } else { 'OUT', 'IN' })
 $par = $Pars -split ','; $yd = $Yards -split ','; $hc = $Hdcp -split ','
 $spec = (Get-Content (Join-Path $Dir 'holes.json') -Raw | ConvertFrom-Json).holes
 $holes = @(); $geo = @()
@@ -55,7 +57,7 @@ foreach ($h in $spec) {
   $im = [Drawing.Image]::FromFile((Join-Path $Dir "official\$nn.$Ext")); $size = @($im.Width, $im.Height)
   Add-Bytes "./$Key/$nn.jpg" (Jpeg $im 72) 'image/jpeg'; $im.Dispose()
   $i = $h.n - 1
-  $holes += [ordered]@{ number = $h.n; side = $(if ($h.n -le 9) { 'OUT' } else { 'IN' }); par = [int]$par[$i]; handicap = [int]$hc[$i]; whiteYards = [int]$yd[$i]; image = "./$Key/$nn.jpg"; diagramSize = $size }
+  $holes += [ordered]@{ number = $h.n; side = $sides[[math]::Floor($i / 9)]; par = [int]$par[$i]; handicap = [int]$hc[$i]; whiteYards = [int]$yd[$i]; image = "./$Key/$nn.jpg"; diagramSize = $size }
   $shift = { param($p) @(($p[0] - $OffsetX), ($p[1] - $OffsetY)) }
   # Optional dogleg point (diagram IP <-> aerial bend) between tee and green.
   $pts = @(, (& $shift $h.tee)); $anchors = @([ordered]@{ kind = 'tee'; diagram = $h.dTee; aerial = (& $shift $h.tee) })
@@ -74,7 +76,7 @@ foreach ($h in $spec) {
   $geo += [ordered]@{ number = $h.n; approximate = $true; confidence = $(if ($h.low) { 'low' } else { 'approximate' }); diagramSize = $size
     anchors = $anchors; outlineAerial = $outline; outlineIsBoundary = $false }
 }
-Add-Json "./$Key/course.json" ([ordered]@{ id = $Id; name = $Name; address = $Address; sourceUrl = $SourceUrl; yardageLabel = $YardageLabel; retrievedAt = (Get-Date -Format 'yyyy-MM-dd'); holes = $holes })
+Add-Json "./$Key/course.json" ([ordered]@{ id = $Id; segments = @($sides); name = $Name; address = $Address; sourceUrl = $SourceUrl; yardageLabel = $YardageLabel; retrievedAt = (Get-Date -Format 'yyyy-MM-dd'); holes = $holes })
 Add-Json "./$Key/hole-geometry.json" ([ordered]@{ aerialSize = @(($Cols * 256), ($Rows * 256)); approximate = $true; method = 'Tee and green centre read manually from GSI orthophoto against the official per-hole diagrams and a third-party course overview. Outline is a corridor around the tee-green line, not a boundary.'; sources = @($DiagramSource, 'https://maps.gsi.go.jp/development/ichiran.html'); checkedAt = (Get-Date -Format 'yyyy-MM-dd'); holes = $geo })
 
 $json = '{' + (($assets.GetEnumerator() | ForEach-Object { '"' + $_.Key + '":"' + $_.Value + '"' }) -join ',') + '}'
