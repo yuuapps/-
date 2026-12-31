@@ -82,3 +82,9 @@ Add-Json "./$Key/hole-geometry.json" ([ordered]@{ aerialSize = @(($Cols * 256), 
 $json = '{' + (($assets.GetEnumerator() | ForEach-Object { '"' + $_.Key + '":"' + $_.Value + '"' }) -join ',') + '}'
 [IO.File]::WriteAllText($Out, $json, $utf8)
 'assets: {0} (z18 tiles: {1})  size: {2:N1} MB' -f $assets.Count, $n18, ((Get-Item $Out).Length / 1MB)
+
+$infoPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'course-info.json'
+$info = if (Test-Path $infoPath) { [IO.File]::ReadAllText($infoPath, $utf8) | ConvertFrom-Json } else { [pscustomobject]@{} }
+$courseInfo = $utf8.GetString([Convert]::FromBase64String(($assets["./$Key/course.json"] -split ',', 2)[1])) | ConvertFrom-Json
+$info | Add-Member -NotePropertyName $Id -NotePropertyValue $courseInfo -Force
+[IO.File]::WriteAllText($infoPath, ($info | ConvertTo-Json -Depth 12 -Compress), $utf8)

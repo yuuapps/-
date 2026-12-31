@@ -13,6 +13,7 @@ iPhone の Safari で使う、ゴルフのショット記録 Web アプリです
 | `sw.js` | Service Worker。圏外でも起動するためのキャッシュ |
 | `assets-1.json` / `assets-2.json` | 朝陽・ミッションバレー・トム・ワトソンの航空写真・コース図など（各約14MB、1行の JSON）。**編集しない** |
 | `assets-kaho.json` など `assets-<コース>.json` | 後から追加したコースのデータ。コースごとに別ファイルなので、追加時は利用者がそのファイルだけをダウンロードする |
+| `course-info.json` | 追加コースの名前・PAR・距離・回る順番。起動時に常に読み込む（写真・図は含めない） |
 | `tools/` | コース追加用の PowerShell スクリプトと、各コースのティー・グリーン位置の元データ（`tools/courses/*-holes.json`）。アプリからは読み込まない |
 
 アプリのソースは `index.html` の中の `<script type="text/plain" id="source-○○.js">` ブロックにある。
@@ -37,11 +38,11 @@ iPhone の Safari で使う、ゴルフのショット記録 Web アプリです
    - main への push が拒否されたときだけ、ブランチからプルリクエストを作り、「GitHub アプリで Merge してください」と伝える。
    - 報告では、何が変わったかを日本語で短く書き、「ホーム画面のアプリを完全に閉じて開くのを 2 回」と更新方法を添える。
 
-## コースを内蔵コースとして追加するとき
+## 保存できるコースを追加するとき
 
 1. コース図（公式サイトのホール別画像が望ましい）と PAR・距離・HDCP を集め、航空写真でホールごとのティーとグリーンの位置を読み取って `tools/courses/<key>-holes.json` を作る（形式は `kaho-holes.json` を参照。`dTee`/`dGreen` はコース図画像上の座標）。
 2. `tools/build-course.ps1` で `assets-<key>.json` を作る（国土地理院の写真タイルを取得して埋め込む）。
-3. `index.html` の `COURSE_OPTIONS` と、`['choyo-cc',...]` の3か所（`DETAIL_IDS` と `validateState`）にコース ID（カタログの `gora-…` をそのまま使う）を追加し、ローダーのアセット一覧に `./assets-<key>.json?v=1` を足す。`sw.js` の `FILES` にも同じものを足す。
+3. `index.html` の `COURSE_OPTIONS` と、`['choyo-cc',...]` の3か所（`DETAIL_IDS` と `validateState`）にコース ID（カタログの `gora-…` をそのまま使う）を追加し、`COURSE_OPTIONS` に `pack: './assets-<key>.json?v=1'` と概算容量の `mb` を足す。ビルド時に `course-info.json` の該当 ID も更新される。ローダーや `sw.js` の `FILES` には追加しない。パックの内容を変えたら `pack` の `?v=` を上げ、基本情報を変えたら `course-info.json` の `?v=` も上げる。
 4. 27ホールのコースは `holes.json` を1〜27番の通し番号で作り、`build-course.ps1` に `-Segments 'ブルー,グリーン,ホワイト'`（コース一覧の名前と同じ表記・順番）を渡す。`validateState` の `layoutIndex` の上限（26 を許すコース ID）にも足す。
 5. 位置は目安。利用者は前日に「ホールの枠を調整する」で直せる。
 
